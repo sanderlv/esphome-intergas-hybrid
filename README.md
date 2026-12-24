@@ -19,6 +19,7 @@ No cloud, no Intergas app, no custom integration, no changes to the heat pump. P
 | 🧠 **Automatic firmware detection** | ESP-1 reads the Xtend firmware and only asks for the fields that firmware has. After an Xtend firmware update it adapts by itself |
 | 🚿 **xStore ready** | Optional sensors for the Intergas xStore hot water tank, switched on with one switch |
 | 📡 **OTA updates** | For both boards, including the one on the Xtend's own network |
+| 🚦 **Ready for automations** | Separate on/off sensors for compressor, water pump, defrost, boiler flame and silent mode |
 | 🩺 **Diagnostics** | Data watchdog, link and WiFi health, remote restart |
 
 <img width="420" alt="Xtend service parameters in Home Assistant" src="images/xtend-parameters.gif" />
@@ -37,7 +38,7 @@ No cloud, no Intergas app, no custom integration, no changes to the heat pump. P
 
 ✅ tested on my own unit · ☑️ reported working by a user · ❔ should work, not tested yet · ➖ not available on this firmware
 
-Running another firmware? Check **Xtend Software Version** in Home Assistant and open an issue or pull request, so this table grows.
+Running another firmware? Check **Xtend Software Version** in Home Assistant and open an issue, so this table grows.
 
 ## How it works
 
@@ -97,6 +98,8 @@ Both boards sit the same way round, so every pin lands on the same pin of the ot
 
 ## Installation
 
+You need **ESPHome 2025.11.0 or newer** and a recent Home Assistant.
+
 1. **Fill in the settings** (see the table below).
 2. **Flash ESP-1 over USB.** This first flash has to be done by cable, because ESP-1 lives on the Xtend's network.
 3. **Flash ESP-2** over USB or from the ESPHome dashboard.
@@ -137,6 +140,7 @@ Why this matters: when the Xtend is asked for a field its firmware does not have
 |---|---|
 | Just started | Asks only for the base fields until it knows the firmware version |
 | Request gets no answer, e.g. after the Xtend updated its firmware | Falls back to the base fields and reads the version again |
+| No WiFi connection to the Xtend | Reports **Xtend API Reachable** off and reads the version again once the connection is back |
 | A request with the extra fields fails 3 times in a row | Stops asking for the extra fields until the next reboot, so they can never block the rest |
 
 On V1.10 and newer **Xtend Boiler Control Flags** and **Xtend Boiler Flame State (raw)** stay unknown, because those fields no longer exist. The flame is still visible in **Xtend Boiler, Heat Demand** ("Boiler flame detected").
@@ -191,9 +195,11 @@ ESP-1 is on the Xtend's network, so the ESPHome dashboard cannot reach it direct
 2. ESP-1 joins your home WiFi for 10 minutes. Flash it from the ESPHome dashboard in that window.
 3. Any reboot, including the one after the update, sends ESP-1 back to the Xtend WiFi.
 
+Always update **both** boards from the same version of this repository: with an older `esp-2.yaml`, the new ESP-1 refuses parameter writes. Reading keeps working.
+
 ## Service parameters
 
-The settings behind the service menu of the Xtend are read every 5 minutes. Reading needs no login. A write logs in with the service code, writes one parameter and reads everything back, so Home Assistant always shows what the Xtend really stored.
+The settings behind the service menu of the Xtend are read every 5 minutes. Reading needs no login. A write first checks the current value, logs in with the service code, writes one parameter and reads everything back, so Home Assistant always shows what the Xtend really stored.
 
 > ⚠️ Wrong service parameters can stop your heating or damage the heat pump. Change only what you understand, write down the old value first, and do not automate frequent writes: every write is stored in the Xtend's memory.
 
@@ -228,13 +234,23 @@ Ranges come from the Xtend installation manual. P061 is not in the manual; 20–
 
 Values in Expert Mode are raw, as the API gives them: P101 `20` means COP 2.0, P192 `50` means slope 0.50.
 
-**Xtend Parameter Write Status** shows the result of the last write. A value that is already set is not written again.
+**Xtend Parameter Write Status** shows the result of the last write, or why nothing was written. A value that is already set is not written again. Every write command between the boards carries a checksum: a damaged command is refused, never written.
+
+## On/off sensors for automations
+
+| Entity | On when |
+|---|---|
+| Xtend Compressor Running | The compressor runs |
+| Xtend Water Pump Running | The water pump of the heat pump runs |
+| Xtend Defrost Active | The heat pump is defrosting |
+| Xtend Boiler Flame | The Xtend detects a flame in the boiler |
+| Xtend Silent Mode Active | Silent mode is limiting the heat pump now |
 
 ## Diagnostics
 
 | Entity | Meaning |
 |---|---|
-| Xtend Data OK | Off when no Xtend data arrived for 60 s. Numeric sensors then go to unknown instead of freezing at their last value |
+| Xtend Data OK | Off when no Xtend data arrived for 60 s. All Xtend sensors then go to unknown instead of freezing at their last value |
 | Xtend API Reachable | ESP-1 gets an answer from the Xtend API |
 | Xtend Poller Link | ESP-2 hears from ESP-1 |
 | Xtend Poller WiFi Signal / Uptime / SSID / IP | Health of ESP-1 |
@@ -249,6 +265,10 @@ Fields the Xtend reports as not available (32767) show as unknown. Not every Xte
 ## Support
 
 This project is free and stays free. If it helps you get more out of your Xtend, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sanderlv).
+
+## License
+
+Copyright © 2026 sanderlv, all rights reserved. Free for your own personal use with your own settings filled in; modifying or redistributing is not allowed. See [LICENSE](LICENSE), which also lists the third-party notices.
 
 ## Credits
 

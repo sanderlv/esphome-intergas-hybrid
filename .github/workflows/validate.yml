@@ -1,0 +1,23 @@
+name: Validate configs
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome
+      - run: |
+          echo 'Fallback_Hotspot: "validate-only"' > secrets.yaml
+          esphome config esp-1.yaml
+          esphome config esp-2.yaml

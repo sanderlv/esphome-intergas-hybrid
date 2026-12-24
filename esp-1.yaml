@@ -14,7 +14,8 @@
 #
 # Service parameters (P000-P255): read every 5 minutes without login and
 # forwarded to ESP-2. A write ("SET Pnnn value" from ESP-2) logs in with the
-# service code first, writes one parameter and reads them all again.
+# service code first, writes one parameter and reads them all again. Every
+# write command carries a CRC, so a damaged command is never written.
 
 substitutions:
   xtend_ssid: "Xtend-XXXXXXXXXX"        # SSID of your Xtend
@@ -40,6 +41,7 @@ esp32:
 
 esphome:
   name: esp-1
+  min_version: 2025.11.0
   on_boot:
     priority: -100
     then:
@@ -55,6 +57,8 @@ wifi:
   networks:
     - ssid: $xtend_ssid
       password: $xtend_password
+  # No WiFi power saving: keeps the connection to the Xtend stable
+  power_save_mode: none
   # Address the ESPHome dashboard uses for OTA while in maintenance mode.
   # Make a DHCP reservation for ESP-1 on your home WiFi and fill it in here.
   # use_address: 192.168.x.x
@@ -95,6 +99,11 @@ globals:
     type: int
     restore_value: false
     initial_value: "0"
+  # Empty while the write may continue, otherwise the reason it stopped
+  - id: write_error
+    type: std::string
+    restore_value: false
+    initial_value: '""'
   - id: auth_cookie
     type: std::string
     restore_value: false
@@ -231,11 +240,12 @@ script:
                         level: WARN
                         format: "Xtend parameters request failed"
 
-  # Write one service parameter: log in with the service code, write the value,
-  # report the result to ESP-2 and read all parameters again.
+  # Write one service parameter: read the current value, log in with the service
+  # code, write the value, report the result to ESP-2 and read all parameters
+  # again. A value that is already set is not written again.
   - id: write_param
     mode: queued
-    max_runs: 5
+    max_runs: 10
     parameters:
       name: string
       value: int
@@ -244,11 +254,43 @@ script:
           id(write_name) = name;
           id(write_value) = value;
           id(auth_cookie).clear();
+          id(write_error).clear();
+          if (id(maintenance_mode)) {
+            id(write_error) = "ESP-1 is in maintenance mode";
+          } else if (!wifi::global_wifi_component->is_connected()) {
+            id(write_error) = "no WiFi connection to the Xtend";
+          }
+      # Compare with the value the Xtend has right now
       - if:
           condition:
-            and:
-              - lambda: "return !id(maintenance_mode);"
-              - wifi.connected:
+            lambda: "return id(write_error).empty();"
+          then:
+            - http_request.get:
+                url: "http://10.20.30.1/api/params/values"
+                capture_response: true
+                max_response_buffer_size: 8192
+                on_response:
+                  then:
+                    - lambda: |-
+                        if (response->status_code != 200) {
+                          id(write_error) = "reading the current value failed";
+                          return;
+                        }
+                        size_t p = body.find("\"" + id(write_name) + "\"");
+                        if (p != std::string::npos) p = body.find(':', p);
+                        int current = 0;
+                        if (p == std::string::npos || sscanf(body.c_str() + p + 1, "%d", &current) != 1) {
+                          id(write_error) = "unknown parameter";
+                        } else if (current == id(write_value)) {
+                          id(write_error) = "unchanged";
+                        }
+                on_error:
+                  then:
+                    - lambda: 'id(write_error) = "no answer from Xtend";'
+            - delay: 100ms
+      - if:
+          condition:
+            lambda: "return id(write_error).empty();"
           then:
             - http_request.post:
                 url: "http://10.20.30.1/api/auth"
@@ -314,7 +356,12 @@ script:
                   then:
                     - lambda: 'id(report_write).execute(false, std::string("no answer from Xtend"));'
           else:
-            - lambda: 'id(report_write).execute(false, std::string("login failed"));'
+            - lambda: |-
+                if (id(write_error) == "unchanged") {
+                  id(report_write).execute(true, std::string("unchanged, nothing written"));
+                } else {
+                  id(report_write).execute(false, id(write_error).empty() ? std::string("login failed") : id(write_error));
+                }
       - lambda: "id(auth_cookie).clear();"
       # Read back so Home Assistant shows what the Xtend really stored
       - delay: 2s
@@ -323,7 +370,7 @@ script:
   # Result of a write, as one line for ESP-2
   - id: report_write
     mode: queued
-    max_runs: 5
+    max_runs: 10
     parameters:
       ok: bool
       msg: string
@@ -396,6 +443,14 @@ interval:
                         id(version_known) = false;
                         id(boiler_fields) = false;
                         id(extra_fields_on) = false;
+          # Not polling (no WiFi or maintenance mode): the API is not reachable.
+          # Read the version again afterwards, the firmware may have changed.
+          else:
+            - lambda: |-
+                id(http_ok) = false;
+                id(version_known) = false;
+                id(boiler_fields) = false;
+                id(extra_fields_on) = false;
 
   # Service parameters change rarely: read them every 5 minutes
   - interval: 5min
@@ -437,15 +492,20 @@ interval:
               } else if (cmd == "PARAMS") {
                 if (!id(read_params).is_running()) id(read_params).execute();
               } else if (cmd.rfind("SET P", 0) == 0) {
-                // "SET P061 62": write one parameter
+                // "SET P061 62 1A2B": write one parameter. The last part is the
+                // CRC of everything before it: a damaged command is refused.
                 int num = -1, val = 0;
-                if (sscanf(cmd.c_str(), "SET P%d %d", &num, &val) == 2 && num >= 0 && num <= 255) {
+                unsigned crc = 0;
+                size_t end = cmd.rfind(' ');
+                if (sscanf(cmd.c_str(), "SET P%d %d %4x", &num, &val, &crc) == 3 && num >= 0 && num <= 255 &&
+                    crc16((const uint8_t *) cmd.data(), end) == crc) {
                   char name[8];
                   snprintf(name, sizeof(name), "P%03d", num);
                   ESP_LOGI("xtend", "Write requested by ESP-2: %s = %d", name, val);
                   id(write_param).execute(std::string(name), val);
                 } else {
-                  ESP_LOGW("xtend", "Invalid command: %s", cmd.c_str());
+                  ESP_LOGW("xtend", "Damaged command refused: %s", cmd.c_str());
+                  id(uart_bus).write_str("{\"param_write\":{\"ok\":false,\"msg\":\"damaged command, nothing written\"}}\n");
                 }
               }
             } else if (c != '\r' && id(cmd_buffer).size() < 32) {

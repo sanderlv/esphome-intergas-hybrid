@@ -28,7 +28,7 @@ wifi:
 captive_portal:
 
 logger:
-  level: DEBUG
+  level: INFO
 
 api:
 
@@ -38,9 +38,6 @@ ota:
 time:
   - platform: homeassistant
     id: homeassistant_time
-
-web_server:
-  port: 80
 
 json:
 
@@ -95,6 +92,11 @@ globals:
     type: bool
     restore_value: false
     initial_value: "true"
+  # Parameter writes sent to ESP-1 that have no result yet
+  - id: writes_pending
+    type: int
+    restore_value: false
+    initial_value: "0"
   # Service parameters as read from the Xtend: number (61 for P061) -> raw value
   - id: xtend_params
     type: std::map<int, int>
@@ -102,6 +104,7 @@ globals:
 
 esphome:
   name: $esp_name
+  min_version: 2025.11.0
   includes:
     - <map>
     - <tuple>
@@ -418,8 +421,19 @@ interval:
                           // Result of a parameter write from ESP-1
                           if (root["param_write"].is<JsonObject>()) {
                             JsonObject w = root["param_write"].as<JsonObject>();
+                            std::string msg = w["msg"] | "";
+                            if (id(writes_pending) > 0) id(writes_pending)--;
+                            if (id(writes_pending) == 0) {
+                              id(write_timeout).stop();
+                            } else {
+                              id(write_timeout).execute();
+                            }
+                            if (!w["param"].is<const char *>()) {
+                              id(param_write_status).publish_state("Failed, " + msg);
+                              return true;
+                            }
                             std::string s = std::string(w["param"] | "?") + " = " + std::to_string(w["value"] | 0) + ": " +
-                                            ((w["ok"] | false) ? "written" : std::string("failed, ") + (w["msg"] | ""));
+                                            ((w["ok"] | false) ? (msg == "OK" ? std::string("written") : msg) : "failed, " + msg);
                             id(param_write_status).publish_state(s);
                             return true;
                           }
@@ -446,6 +460,7 @@ interval:
                               int v = (int) raw;
                               auto &mm = id(working_mode_map);
                               auto it2 = mm.find(v);
+                              id(defrost_active).publish_state(v == 2);
                               id(working_mode).publish_state(it2 != mm.end() ? it2->second : ("Unknown (" + std::to_string(v) + ")"));
                               continue;
                             }
@@ -503,6 +518,8 @@ interval:
                               static const char* bitnames[] = {"Compressor", "Water pump", "4-way valve", "Fan motor", "Antifreeze heating strip", "Crankcase antifreeze heating strip", "Spray valve", "Auxiliary electric heater", "DHW pump", "3-way valve"};
                               std::string s;
                               for (int b = 0; b < 10; b++) { if (v & (1u << b)) { if (!s.empty()) s += ", "; s += bitnames[b]; } }
+                              id(compressor_running).publish_state(v & (1u << 0));
+                              id(water_pump_running).publish_state(v & (1u << 1));
                               id(digital_out).publish_state(s.empty() ? "None" : s);
                               continue;
                             }
@@ -512,6 +529,7 @@ interval:
                               static const char* bitnames[] = {"Low load enabled", "Controlling supply temperature", "Progressive temperature request", "Silent mode active", "Heat pump forced to max power", "Heat pump regulating max power", "Was at minimum frequency", "Compressor was on"};
                               std::string s;
                               for (int b = 0; b < 8; b++) { if (v & (1u << b)) { if (!s.empty()) s += ", "; s += bitnames[b]; } }
+                              id(silent_mode_active).publish_state(v & (1u << 3));
                               id(status3_flags).publish_state(s.empty() ? "None" : s);
                               continue;
                             }
@@ -521,6 +539,8 @@ interval:
                               static const char* bitnames[] = {"DHW pump on", "CH pump on", "Pressure detected", "System flow detected", "DHW flow detected", "Compressor running", "Switched on", "Boiler OpenTherm connected", "Boiler requested", "Thermostat 1 OpenTherm connected", "Thermostat 1 heat demand", "Thermostat 2 OpenTherm connected", "Thermostat 2 heat demand", "Commissioning", "Gateway connected"};
                               std::string s;
                               for (int b = 0; b < 15; b++) { if (v & (1u << b)) { if (!s.empty()) s += ", "; s += bitnames[b]; } }
+                              // Home Assistant accepts at most 255 characters
+                              if (s.size() > 255) s = s.substr(0, 252) + "...";
                               id(system_io).publish_state(s.empty() ? "None" : s);
                               continue;
                             }
@@ -539,6 +559,9 @@ interval:
                               static const char* bitnames[] = {"Heat pump not allowed", "HP failed, backup active", "Boiler needed", "HP COP efficiency OK", "Initial delay done", "Starting with boiler immediately", "Backup requested (previous)", "Heat pump requested", "Boiler requested", "Boiler actual state", "Boiler open-loop control", "Boiler flame detected", "Boiler flame duration short", "Low load detected", "Defrost active", "Blocking HP clock program"};
                               std::string s;
                               for (int b = 0; b < 16; b++) { if (v & (1u << b)) { if (!s.empty()) s += ", "; s += bitnames[b]; } }
+                              id(boiler_flame).publish_state(v & (1u << 11));
+                              // Home Assistant accepts at most 255 characters
+                              if (s.size() > 255) s = s.substr(0, 252) + "...";
                               id(bivalent_flags).publish_state(s.empty() ? "None" : s);
                               continue;
                             }
@@ -579,7 +602,7 @@ interval:
                       }
                     }
 
-  # Watchdog: when no Xtend data arrives for 60 s, numeric sensors go to unknown
+  # Watchdog: when no Xtend data arrives for 60 s, all Xtend sensors go to unknown
   - interval: 5s
     then:
       - lambda: |-
@@ -591,6 +614,15 @@ interval:
           if (!data_fresh && !id(data_stale)) {
             ESP_LOGW("xtend", "No Xtend data for 60 s, marking sensors unknown");
             for (auto &kv : id(xtend_sensors)) std::get<0>(kv.second)->publish_state(NAN);
+            // Home Assistant shows the text "unknown" as state unknown
+            for (auto *t : {id(error_code), id(working_mode), id(requested_heatpump_mode), id(system_status),
+                            id(notification_code), id(lockout_code), id(heatdemand_status), id(burner_status),
+                            id(digital_out), id(status3_flags), id(system_io), id(boiler_control_flags),
+                            id(bivalent_flags)})
+              if (t->has_state()) t->publish_state("unknown");
+            for (auto *s : {id(compressor_running), id(water_pump_running), id(defrost_active),
+                            id(boiler_flame), id(silent_mode_active)})
+              s->invalidate_state();
             id(data_stale) = true;
           } else if (data_fresh) {
             id(data_stale) = false;
@@ -643,7 +675,8 @@ script:
           auto it = pm.find((int) id(param_number).state);
           id(param_current_value).publish_state(it != pm.end() ? (float) it->second : NAN);
 
-  # Send one parameter write to ESP-1 ("SET P061 62"). Value is the raw value.
+  # Send one parameter write to ESP-1 ("SET P061 62 <crc>"). Value is the raw
+  # value. ESP-1 checks the CRC and skips a value that is already set.
   - id: send_param
     mode: queued
     max_runs: 10
@@ -652,23 +685,33 @@ script:
       value: int
     then:
       - lambda: |-
-          char name[8];
-          snprintf(name, sizeof(name), "P%03d", num);
-          auto &pm = id(xtend_params);
-          auto it = pm.find(num);
-          if (it == pm.end()) {
-            id(param_write_status).publish_state(std::string(name) + ": unknown parameter, nothing written");
+          char set[24];
+          snprintf(set, sizeof(set), "SET P%03d %d", num, value);
+          std::string label = std::string(set + 4, 4) + " = " + std::to_string(value);
+          if (!id(poller_link).state) {
+            id(param_write_status).publish_state(label + ": no connection to ESP-1, nothing written");
             return;
           }
-          if (it->second == value) {
-            id(param_write_status).publish_state(std::string(name) + " = " + std::to_string(value) + ": unchanged, nothing written");
+          if (id(poller_maintenance).state) {
+            id(param_write_status).publish_state(label + ": ESP-1 is in maintenance mode, nothing written");
             return;
           }
           char cmd[32];
-          snprintf(cmd, sizeof(cmd), "SET %s %d\n", name, value);
-          ESP_LOGI("xtend", "Writing %s = %d (was %d)", name, value, it->second);
+          snprintf(cmd, sizeof(cmd), "%s %04X\n", set, crc16((const uint8_t *) set, strlen(set)));
+          ESP_LOGI("xtend", "Writing %s", label.c_str());
           id(uart_bus).write_str(cmd);
-          id(param_write_status).publish_state(std::string(name) + " = " + std::to_string(value) + ": writing...");
+          id(writes_pending)++;
+          id(param_write_status).publish_state(label + ": writing...");
+          id(write_timeout).execute();
+
+  # No result from ESP-1: do not leave the status at "writing..."
+  - id: write_timeout
+    mode: restart
+    then:
+      - delay: 90s
+      - lambda: |-
+          id(writes_pending) = 0;
+          id(param_write_status).publish_state("No answer from ESP-1, check the current value");
 
   # Expert Mode switches itself off after 10 minutes
   - id: expert_timeout
@@ -1018,6 +1061,26 @@ button:
 
 binary_sensor:
   - platform: template
+    name: "Xtend Compressor Running"
+    id: compressor_running
+    device_class: running
+  - platform: template
+    name: "Xtend Water Pump Running"
+    id: water_pump_running
+    device_class: running
+  - platform: template
+    name: "Xtend Defrost Active"
+    id: defrost_active
+    icon: mdi:snowflake-melt
+  - platform: template
+    name: "Xtend Boiler Flame"
+    id: boiler_flame
+    icon: mdi:fire
+  - platform: template
+    name: "Xtend Silent Mode Active"
+    id: silent_mode_active
+    icon: mdi:volume-off
+  - platform: template
     name: "Xtend Data OK"
     id: xtend_data_ok
     device_class: connectivity
@@ -1129,7 +1192,6 @@ sensor:
     id: energy_thermal_boiler_prevday
     unit_of_measurement: "kWh"
     device_class: energy
-    state_class: total
     accuracy_decimals: 1
 
   - platform: template
@@ -1153,7 +1215,6 @@ sensor:
     id: energy_electric_heating_prevday
     unit_of_measurement: "kWh"
     device_class: energy
-    state_class: total
     accuracy_decimals: 1
 
   - platform: template
@@ -1161,7 +1222,6 @@ sensor:
     id: energy_thermal_heating_prevday
     unit_of_measurement: "kWh"
     device_class: energy
-    state_class: total
     accuracy_decimals: 1
 
   - platform: template
@@ -1184,7 +1244,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, CH water, Flow"
@@ -1199,7 +1259,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, CH water, Supply"
@@ -1207,14 +1267,14 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
-  # Calculated: heat pump supply minus return. No device_class on purpose:
-  # HA would convert a temperature difference as if it were a temperature.
+  # Calculated: heat pump supply minus return
   - platform: template
     name: "Xtend Heat Pump, CH water, Delta T"
     id: hp_delta_t
     unit_of_measurement: "°C"
+    device_class: temperature_delta
     state_class: measurement
     accuracy_decimals: 1
     update_interval: 10s
@@ -1253,7 +1313,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Refrigeration, Suction gas pressure"
@@ -1285,7 +1345,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Refrigeration, Exhaust gas temperature"
@@ -1293,7 +1353,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Defrost Cycles"
@@ -1320,23 +1380,23 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Exhaust Overheat"
     id: exhaust_overheat
     unit_of_measurement: "°C"
-    device_class: temperature
+    device_class: temperature_delta
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Refrigeration, subcooling"
     id: temp_subcooling
     unit_of_measurement: "°C"
-    device_class: temperature
+    device_class: temperature_delta
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Eev position"
@@ -1358,15 +1418,15 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Suction Overheat"
     id: suction_overheat
     unit_of_measurement: "°C"
-    device_class: temperature
+    device_class: temperature_delta
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump, Power Cycles"
@@ -1387,7 +1447,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Temperatures, Target & Setpoint"
@@ -1395,7 +1455,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Temperatures, Room"
@@ -1403,7 +1463,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Boiler, CH Water, Setpoint"
@@ -1411,7 +1471,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Boiler, CH Water, Return"
@@ -1419,7 +1479,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Heat Pump & Boiler, CH water, Pressure"
@@ -1435,7 +1495,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend Boiler OEM Fault Code (raw)"
@@ -1544,7 +1604,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend System, CH Water, Setpoint"
@@ -1552,7 +1612,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend xStore, Setpoint"
@@ -1561,7 +1621,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend xStore, Temperature"
@@ -1570,7 +1630,7 @@ sensor:
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
-    accuracy_decimals: 2
+    accuracy_decimals: 1
 
   - platform: template
     name: "Xtend xStore, Available"
