@@ -4,7 +4,7 @@ Read and adjust your **Intergas Xtend** hybrid heat pump in **Home Assistant**, 
 
 No cloud, no Intergas app, no custom integration, no changes to the heat pump. Plug the boards into USB power near the Xtend and everything shows up as normal Home Assistant entities.
 
-> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). The Xtend Monoblock is not tested: it may not have all the same fields. Do not write service parameters on an untested model. Reports are welcome.
+> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). The Xtend Monoblock is not tested: it may not have all the same fields. Do not write service parameters on an untested model. Reports are welcome, see [Reporting a problem or result](#reporting-a-problem-or-result).
 
 ![ESPHome](https://img.shields.io/badge/ESPHome-000000?logo=esphome&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-local-41BDF5?logo=homeassistant&logoColor=white)
@@ -263,6 +263,30 @@ Fields the Xtend reports as not available (32767) show as unknown. Not every Xte
 ## Example
 
 <img width="423" height="1358" alt="Xtend entities in Home Assistant" src="https://github.com/user-attachments/assets/8da9e28a-c9f6-44da-8721-6e3009c3753a" />
+
+## Reporting a problem or result
+
+Open an [issue](https://github.com/sanderlv/esphome-xtend-wifi-wifi/issues) with:
+
+- your Xtend model (Cool Grey, other split or Monoblock) and, if you have one, the hot water tank
+- the firmware version (**Xtend Software Version**, or the screen of the Xtend)
+- the state of **Xtend API Reachable**, **Xtend Data OK** and **Xtend Poller Link**
+- something does not work: the log of ESP-1, see below
+- it works: a screenshot of the entities
+
+### Getting the log of ESP-1
+
+ESP-1 is on the Xtend's own WiFi, so its log is only available over USB. Do not use maintenance mode for this: ESP-1 does not talk to the Xtend then.
+
+1. Take a laptop to the Xtend. ESP-1 has to stay within reach of the Xtend's WiFi.
+2. Unplug the USB power supply and connect the USB port of **ESP-1** to the laptop with a **data** cable. ESP-2 can stay on top, it gets its power through ESP-1.
+3. Open [web.esphome.io](https://web.esphome.io) in Chrome or Edge, click **Connect** and choose the serial port of the board.
+4. Click **Logs** and let it run for 2 minutes. Do not install anything here: that would overwrite ESP-1.
+5. Copy the text, or download it, and add it to the issue.
+
+Remove your WiFi names, the serial number in the Xtend's WiFi name, and any password before you post: issues are public.
+
+The lines with `xtend` and `http_request` matter most, for example `Firmware V1.31`, `HTTP error` or `Xtend API request failed`.
 
 ## Support
 
