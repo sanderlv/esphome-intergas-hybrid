@@ -4,6 +4,8 @@ Read and adjust your **Intergas Xtend** hybrid heat pump in **Home Assistant**, 
 
 No cloud, no Intergas app, no custom integration, no changes to the heat pump. Plug the boards into USB power near the Xtend and everything shows up as normal Home Assistant entities.
 
+> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). The Xtend Monoblock is not tested: it may not have all the same fields. Do not write service parameters on an untested model. Reports are welcome.
+
 ![ESPHome](https://img.shields.io/badge/ESPHome-000000?logo=esphome&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-local-41BDF5?logo=homeassistant&logoColor=white)
 ![Xtend firmware](https://img.shields.io/badge/Xtend%20firmware-V0.90%20%E2%80%93%20V1.31-2E7D32)
@@ -36,7 +38,7 @@ No cloud, no Intergas app, no custom integration, no changes to the heat pump. P
 | Service parameters: write | ✅ | ❔ | ✅ |
 | Firmware detection, nothing to configure | ✅ | ✅ | ✅ |
 
-✅ tested on my own unit · ☑️ reported working by a user · ❔ should work, not tested yet · ➖ not available on this firmware
+✅ tested on my own unit (Xtend Cool Grey 5 kW, split) · ☑️ reported working by a user · ❔ should work, not tested yet · ➖ not available on this firmware
 
 Running another firmware? Check **Xtend Software Version** in Home Assistant and open an issue, so this table grows.
 
