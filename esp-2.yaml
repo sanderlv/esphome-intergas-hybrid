@@ -178,7 +178,7 @@ esphome:
                     m["610b"] = std::make_tuple(id(xstore_temp), 0.01f, true);
                     m["6115"] = std::make_tuple(id(xstore_available), 0.01f, true);
                     m["61ba"] = std::make_tuple(id(xstore_volume), 1.0f, true);
-                    m["6101"] = std::make_tuple(id(xstore_available_volume), 0.01f, true);
+                    m["6101"] = std::make_tuple(id(xstore_used_volume), 0.01f, true);
                     m["6117"] = std::make_tuple(id(xstore_status_raw), 1.0f, false);
 
                     // status_9.errorCode (4133)
@@ -733,7 +733,7 @@ switch:
     turn_off_action:
       - lambda: |-
           for (auto *s : {id(xstore_setpoint), id(xstore_temp), id(xstore_available),
-                          id(xstore_volume), id(xstore_available_volume), id(xstore_status_raw)})
+                          id(xstore_volume), id(xstore_used_volume), id(xstore_status_raw)})
             s->publish_state(NAN);
 
   - platform: template
@@ -1648,9 +1648,11 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
 
+  # Field 6101 rises when the tank gets emptier: most likely the hot water used
+  # since the tank was full. Not confirmed yet.
   - platform: template
-    name: "Xtend xStore, Available Volume"
-    id: xstore_available_volume
+    name: "Xtend xStore, Used Volume"
+    id: xstore_used_volume
     disabled_by_default: true
     unit_of_measurement: "L"
     state_class: measurement

@@ -180,10 +180,12 @@ The six xStore sensors are disabled by default, so they do not clutter Home Assi
 | Xtend xStore, Temperature | °C |
 | Xtend xStore, Available | % |
 | Xtend xStore, Volume | L |
-| Xtend xStore, Available Volume | L |
+| Xtend xStore, Used Volume | L |
 | Xtend xStore Status (raw) | |
 
-My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-xtend-wifi-wifi/issues/12)), except **Available Volume**: that showed 0 L with 97 % available and is still being checked.
+My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-xtend-wifi-wifi/issues/12)).
+
+**Used Volume** (field `6101`) was called *Available Volume* before. It showed 0 L with 97 % available and 87 L with 23 % available, so it is most likely the hot water used since the tank was full. This is not confirmed yet. After updating, enable the renamed sensor and remove the old entity.
 
 ### After a firmware update
 
