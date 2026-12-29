@@ -4,7 +4,7 @@ Read and adjust your **Intergas Xtend** hybrid heat pump in **Home Assistant**, 
 
 No cloud, no Intergas app, no custom integration, no changes to the heat pump. Plug the boards into USB power near the Xtend and everything shows up as normal Home Assistant entities.
 
-> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). The Xtend Monoblock is not tested: it may not have all the same fields. Do not write service parameters on an untested model. Reports are welcome, see [Reporting a problem or result](#reporting-a-problem-or-result).
+> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). Reading is also confirmed by a user on the **Xtend Monoblock** with an 80 L Xtore, firmware V1.31 ([#12](https://github.com/sanderlv/esphome-xtend-wifi-wifi/issues/12)). Writing service parameters is not confirmed on the Monoblock, so be careful there. Reports are welcome, see [Reporting a problem or result](#reporting-a-problem-or-result).
 
 ![ESPHome](https://img.shields.io/badge/ESPHome-000000?logo=esphome&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-local-41BDF5?logo=homeassistant&logoColor=white)
@@ -33,7 +33,7 @@ No cloud, no Intergas app, no custom integration, no changes to the heat pump. P
 | Core sensors: power, COP, energy, temperatures, refrigerant circuit, status and error codes | ✅ | ☑️ | ✅ |
 | Boiler control flags and flame state (`b28c`, `b2bc`) | ✅ | ➖ | ➖ |
 | Extra sensors: requested compressor frequency, fan 2, pump and heater counters, system supply and setpoint | ➖ | ➖ | ✅ |
-| xStore sensors | ➖ | ➖ | ❔ |
+| xStore sensors | ➖ | ➖ | ☑️ |
 | Service parameters: read | ✅ | ❔ | ✅ |
 | Service parameters: write | ✅ | ❔ | ✅ |
 | Firmware detection, nothing to configure | ✅ | ✅ | ✅ |
@@ -114,7 +114,7 @@ You need **ESPHome 2025.11.0 or newer** and a recent Home Assistant.
 |---|---|---|
 | `esp-1.yaml` | `xtend_ssid` / `xtend_password` | WiFi name and password of your Xtend |
 | `esp-1.yaml` | `home_ssid` / `home_password` | Your home WiFi, only used for OTA updates |
-| `esp-1.yaml` | `xtend_service_code` | Service menu code, only needed to write parameters. Default `15` |
+| `esp-1.yaml` | `xtend_service_code` | Service menu code, only needed to write parameters. Default `15`, but it can differ: a user reports `20`. Use the code that opens the service menu on your Xtend |
 | `esp-1.yaml` | `use_address` | DHCP reservation of ESP-1 on your home WiFi |
 | `esp-2.yaml` | `ssid` / `password` | Your home WiFi |
 | `secrets.yaml` | `Fallback_Hotspot` | Password for the fallback hotspot of ESP-2 |
@@ -183,7 +183,7 @@ The six xStore sensors are disabled by default, so they do not clutter Home Assi
 | Xtend xStore, Available Volume | L |
 | Xtend xStore Status (raw) | |
 
-My own unit has no xStore, so these are not tested yet. Feedback with a screenshot is very welcome.
+My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-xtend-wifi-wifi/issues/12)), except **Available Volume**: that showed 0 L with 97 % available and is still being checked.
 
 ### After a firmware update
 
