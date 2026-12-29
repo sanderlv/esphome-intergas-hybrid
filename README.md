@@ -248,6 +248,10 @@ Values in Expert Mode are raw, as the API gives them: P101 `20` means COP 2.0, P
 | Xtend Boiler Flame | The Xtend detects a flame in the boiler |
 | Xtend Silent Mode Active | Silent mode is limiting the heat pump now |
 
+## What "Boiler" means in the entity names
+
+"Boiler" is the gas boiler (Dutch: *cv-ketel*) that works together with the Xtend, for example an Intergas Kombi Kompakt or Xtreme. It is **not** a hot water tank: that one is called "xStore" in the entity names.
+
 ## Diagnostics
 
 | Entity | Meaning |
