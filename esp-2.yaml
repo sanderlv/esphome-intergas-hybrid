@@ -178,7 +178,7 @@ esphome:
                     m["610b"] = std::make_tuple(id(xstore_temp), 0.01f, true);
                     m["6115"] = std::make_tuple(id(xstore_available), 0.01f, true);
                     m["61ba"] = std::make_tuple(id(xstore_volume), 1.0f, true);
-                    m["6101"] = std::make_tuple(id(xstore_used_volume), 0.01f, true);
+                    m["6101"] = std::make_tuple(id(xstore_volume_to_heat), 0.01f, true);
                     m["6117"] = std::make_tuple(id(xstore_status_raw), 1.0f, false);
 
                     // status_9.errorCode (4133)
@@ -350,6 +350,8 @@ esphome:
                     hd[189] = "Postrun cooling";
                     hd[204] = "Domestic hot water";
                     hd[205] = "DHW heat recovery";
+                    hd[206] = "Legionella prevention";
+                    hd[207] = "Domestic hot water (waiting)";
                     hd[230] = "Starting central heating";
                     hd[231] = "Postrun central heating";
                     hd[24] = "Frost protection";
@@ -569,6 +571,22 @@ interval:
                             // xStore fields (block 61): ignored when no xStore is installed
                             if (code.rfind("61", 0) == 0 && !id(xstore_installed).state) continue;
 
+                            // xStore status (6117) as text, the raw value is published below
+                            if (code == "6117") {
+                              int v = (int) raw;
+                              const char *t = nullptr;
+                              switch (v) {
+                                case 0: t = "Standby"; break;
+                                case 1: t = "Starting"; break;
+                                case 3: t = "Heating"; break;
+                                case 7: t = "Suspended"; break;
+                                case 8: t = "Heat recovery"; break;
+                                case 9: t = "Postrun"; break;
+                              }
+                              if (raw == 32767) id(xstore_status).publish_state("unknown");
+                              else id(xstore_status).publish_state(t != nullptr ? std::string(t) : "Unknown (" + std::to_string(v) + ")");
+                            }
+
                             // Generic numeric sensor (fallback when none of the codes above matched)
                             auto it = id(xtend_sensors).find(code);
                             if (it == id(xtend_sensors).end()) continue;
@@ -618,7 +636,7 @@ interval:
             for (auto *t : {id(error_code), id(working_mode), id(requested_heatpump_mode), id(system_status),
                             id(notification_code), id(lockout_code), id(heatdemand_status), id(burner_status),
                             id(digital_out), id(status3_flags), id(system_io), id(boiler_control_flags),
-                            id(bivalent_flags)})
+                            id(bivalent_flags), id(xstore_status)})
               if (t->has_state()) t->publish_state("unknown");
             for (auto *s : {id(compressor_running), id(water_pump_running), id(defrost_active),
                             id(boiler_flame), id(silent_mode_active)})
@@ -733,8 +751,9 @@ switch:
     turn_off_action:
       - lambda: |-
           for (auto *s : {id(xstore_setpoint), id(xstore_temp), id(xstore_available),
-                          id(xstore_volume), id(xstore_used_volume), id(xstore_status_raw)})
+                          id(xstore_volume), id(xstore_volume_to_heat), id(xstore_status_raw)})
             s->publish_state(NAN);
+          if (id(xstore_status).has_state()) id(xstore_status).publish_state("unknown");
 
   - platform: template
     name: "Xtend Expert Mode"
@@ -1151,6 +1170,12 @@ text_sensor:
   - platform: template
     name: "Xtend Boiler, Heat Demand"
     id: bivalent_flags
+
+  - platform: template
+    name: "Xtend xStore Status"
+    id: xstore_status
+    icon: mdi:water-boiler
+    disabled_by_default: true
 
   - platform: template
     name: "Xtend Software Version"
@@ -1648,11 +1673,11 @@ sensor:
     state_class: measurement
     accuracy_decimals: 0
 
-  # Field 6101 rises when the tank gets emptier: most likely the hot water used
-  # since the tank was full. Not confirmed yet.
+  # Field 6101: 0 when the tank is full, high when it is empty, and it drops while
+  # the tank is heating. Most likely the water that still has to be heated.
   - platform: template
-    name: "Xtend xStore, Used Volume"
-    id: xstore_used_volume
+    name: "Xtend xStore, Volume To Heat"
+    id: xstore_volume_to_heat
     disabled_by_default: true
     unit_of_measurement: "L"
     state_class: measurement

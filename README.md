@@ -164,10 +164,10 @@ The names come from the labels next to these fields in the Xtend web app.
 
 ### xStore (hot water tank)
 
-The six xStore sensors are disabled by default, so they do not clutter Home Assistant when you have no xStore. Have an Intergas xStore? Do this once:
+The seven xStore sensors are disabled by default, so they do not clutter Home Assistant when you have no xStore. Have an Intergas xStore? Do this once:
 
 1. Turn on **Xtend xStore Installed** (under *Configuration* on the ESP-2 device page). The setting survives a restart.
-2. Enable the six xStore sensors: *Settings → Devices & services → Entities*, search for "xStore", select them and choose **Enable**.
+2. Enable the seven xStore sensors: *Settings → Devices & services → Entities*, search for "xStore", select them and choose **Enable**.
 
 | Xtend xStore Installed | Result in Home Assistant |
 |---|---|
@@ -180,12 +180,17 @@ The six xStore sensors are disabled by default, so they do not clutter Home Assi
 | Xtend xStore, Temperature | °C |
 | Xtend xStore, Available | % |
 | Xtend xStore, Volume | L |
-| Xtend xStore, Used Volume | L |
+| Xtend xStore, Volume To Heat | L |
+| Xtend xStore Status | text |
 | Xtend xStore Status (raw) | |
 
 My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-intergas-hybrid/issues/12)).
 
-**Used Volume** (field `6101`) was called *Available Volume* before. It showed 0 L with 97 % available and 87 L with 23 % available, so it is most likely the hot water used since the tank was full. This is not confirmed yet. After updating, enable the renamed sensor and remove the old entity.
+**Volume To Heat** (field `6101`) was called *Available Volume* and *Used Volume* before. It is 0 L when the tank is full and 87 L with 23 % available, and it drops while the tank is heating (65 to 41 L). So it is most likely the water that still has to be heated. Intergas does not document this field.
+
+**xStore Status** shows the status as text: Standby, Starting, Heating, Suspended, Heat recovery or Postrun. Standby and Heating are confirmed on a real Xtore, the others are not.
+
+After updating, enable the new sensors and remove the old entity.
 
 ### After a firmware update
 
