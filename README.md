@@ -4,7 +4,7 @@ Read and adjust your **Intergas Xtend** hybrid heat pump in **Home Assistant**, 
 
 No cloud, no Intergas app, no custom integration, no changes to the heat pump. Plug the boards into USB power near the Xtend and everything shows up as normal Home Assistant entities.
 
-> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). Reading is also confirmed by a user on the **Xtend Monoblock** with an 80 L Xtore, firmware V1.31 ([#12](https://github.com/sanderlv/esphome-intergas-xtend/issues/12)). Writing service parameters is not confirmed on the Monoblock, so be careful there. Reports are welcome, see [Reporting a problem or result](#reporting-a-problem-or-result).
+> **Tested on:** Intergas Xtend Cool Grey 5 kW (split). Reading is also confirmed by a user on the **Xtend Monoblock** with an 80 L Xtore, firmware V1.31 ([#12](https://github.com/sanderlv/esphome-intergas-hybrid/issues/12)). Writing service parameters is not confirmed on the Monoblock, so be careful there. Reports are welcome, see [Reporting a problem or result](#reporting-a-problem-or-result).
 
 ![ESPHome](https://img.shields.io/badge/ESPHome-000000?logo=esphome&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-local-41BDF5?logo=homeassistant&logoColor=white)
@@ -183,7 +183,7 @@ The six xStore sensors are disabled by default, so they do not clutter Home Assi
 | Xtend xStore, Used Volume | L |
 | Xtend xStore Status (raw) | |
 
-My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-intergas-xtend/issues/12)).
+My own unit has no xStore. A user with an 80 L Xtore on V1.31 reports sensible values ([#12](https://github.com/sanderlv/esphome-intergas-hybrid/issues/12)).
 
 **Used Volume** (field `6101`) was called *Available Volume* before. It showed 0 L with 97 % available and 87 L with 23 % available, so it is most likely the hot water used since the tank was full. This is not confirmed yet. After updating, enable the renamed sensor and remove the old entity.
 
@@ -272,7 +272,7 @@ Fields the Xtend reports as not available (32767) show as unknown. Not every Xte
 
 ## Reporting a problem or result
 
-Open an [issue](https://github.com/sanderlv/esphome-intergas-xtend/issues) with:
+Open an [issue](https://github.com/sanderlv/esphome-intergas-hybrid/issues) with:
 
 - your Xtend model (Cool Grey, other split or Monoblock) and, if you have one, the hot water tank
 - the firmware version (**Xtend Software Version**, or the screen of the Xtend)
