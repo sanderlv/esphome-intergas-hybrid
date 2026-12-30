@@ -1,4 +1,4 @@
-# ESPHome Intergas Xtend: WiFi-to-WiFi bridge
+# ESPHome Intergas Hybrid: Xtend, Xtore and gas boiler
 
 Read and adjust your **Intergas Xtend** hybrid heat pump in **Home Assistant**, fully local, with two stacked ESP32 boards running **ESPHome**.
 
