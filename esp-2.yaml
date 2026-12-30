@@ -9,8 +9,8 @@
 
 substitutions:
   esp_name: esp-2
-  ssid: YOURSSID
-  password: YOUR PASSWORD
+  ssid: "YOURSSID"
+  password: "YOUR PASSWORD"
 
 esp32:
   board: lolin_s3_mini

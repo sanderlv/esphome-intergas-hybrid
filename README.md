@@ -92,7 +92,7 @@ Both boards sit the same way round, so every pin lands on the same pin of the ot
 3. **Top board:** put the **male** header in the same row from the underside, pins pointing down. Solder it on the top side.
    *Tip:* plug the two headers into each other first and slide both boards on, then solder. Everything stays straight. Solder one pin per board, check that the header sits flat, then do the rest.
 4. **Check every joint:** shiny and cone-shaped, and no solder touching the neighbouring pin.
-5. **Flash both boards** (see [Installation](#installation)), then **stack** them: both chips facing up and both USB ports on the same side. Power them with **one** USB cable in either board, never two at the same time.
+5. **Flash both boards** (step by step in [Installation](#installation), also for beginners), then **stack** them: both chips facing up and both USB ports on the same side. Power them with **one** USB cable in either board, never two at the same time.
 
 | Stacked, labelled ESP-1 and ESP-2 | Side view: one 8-pin header between the boards | Both USB ports on the same side |
 |:-:|:-:|:-:|
@@ -100,13 +100,64 @@ Both boards sit the same way round, so every pin lands on the same pin of the ot
 
 ## Installation
 
-You need **ESPHome 2025.11.0 or newer** and a recent Home Assistant.
+You need a recent Home Assistant with **ESPHome Device Builder 2025.11.0 or newer**, a computer with **Chrome or Edge**, and a USB-C **data** cable.
 
-1. **Fill in the settings** (see the table below).
-2. **Flash ESP-1 over USB.** This first flash has to be done by cable, because ESP-1 lives on the Xtend's network.
-3. **Flash ESP-2** over USB or from the ESPHome dashboard.
-4. **Add ESP-2 to Home Assistant.** It is discovered automatically under *Settings → Devices & services*.
-5. **Give ESP-1 a DHCP reservation** on your home WiFi and put that address in `use_address` in `esp-1.yaml`. You need it for OTA updates later.
+Never used ESPHome before? No problem. You copy two text files, fill in your WiFi details, and ESPHome turns each file into firmware for a board. You only need the cable the first time.
+
+The button names below are from the current ESPHome Device Builder. Older versions use slightly different names.
+
+### Step 1: Install ESPHome
+
+1. In Home Assistant, go to *Settings → Apps* (called *Add-ons* in older versions) and open the store.
+2. Search for **ESPHome Device Builder**, install it, start it and open it.
+
+### Step 2: Add the password for the fallback hotspot
+
+1. In ESPHome, open **Secrets**.
+2. Add this line, with a password of your own of at least 8 characters, and save:
+
+   ```yaml
+   Fallback_Hotspot: "choose-a-password"
+   ```
+
+### Step 3: Add the two files
+
+Do this twice: once for `esp-1.yaml` and once for `esp-2.yaml`.
+
+1. Open the file in this repository and click **Download raw file**.
+2. In ESPHome, click **Create device** and choose **Import from File**. No such option? Create a new device, open it with **Edit** and replace all the text with the text of the file.
+3. Click **Edit** and fill in your own details, see [Settings](#settings). Keep the quotes around passwords, and do not change the spaces at the start of a line.
+4. Click **Save**.
+
+### Step 4: Flash ESP-1 with the cable
+
+Flash the boards one at a time, **before** you stack them.
+
+1. Connect the ESP-1 board to your computer.
+2. In ESPHome, click **Install** at `esp-1` and choose **Plug into this computer**. The first time this can take 10 minutes or more.
+3. When it is ready, click **Open USB flasher**, then **Connect & install**, and choose the serial port of the board.
+4. Wait until it is finished, then press the **RST** button on the board.
+
+*No "Plug into this computer"?* Choose **Manual download**, download the **factory** file, open [web.esphome.io](https://web.esphome.io), click **Connect**, then **Install**, and choose that file.
+
+*Board not found, or flashing fails?* Hold button **0**, press **RST** once, release **0** and try again. Still nothing? Try another cable, many USB-C cables can only charge.
+
+### Step 5: Flash ESP-2
+
+Do the same with the other board and `esp-2`.
+
+### Step 6: Stack and connect
+
+1. Stack the boards, place them near the Xtend and power them with one USB cable.
+2. In Home Assistant, go to *Settings → Devices & services*. ESP-2 is discovered automatically: click **Add**. ESP-1 does not show up there, that is normal.
+3. Check on the ESP-2 device page that **Xtend Poller Link**, **Xtend API Reachable** and **Xtend Data OK** are connected. This can take a minute.
+
+Is **Poller Link** connected but **API Reachable** not? Then ESP-1 cannot reach the Xtend: check `xtend_ssid` and `xtend_password`.
+
+### Step 7: Prepare for later updates
+
+- **ESP-2:** click **Install** and choose **On the network**. No cable needed.
+- **ESP-1:** press **Xtend Poller Maintenance Mode** once, so it shows up in your router. Give it a DHCP reservation there and put that address in `use_address` in `esp-1.yaml`. Then follow [Updating ESP-1](#updating-esp-1-ota).
 
 ### Settings
 
@@ -117,7 +168,7 @@ You need **ESPHome 2025.11.0 or newer** and a recent Home Assistant.
 | `esp-1.yaml` | `xtend_service_code` | Service menu code, only needed to write parameters. Default `15`, but it can differ: a user reports `20`. Use the code that opens the service menu on your Xtend |
 | `esp-1.yaml` | `use_address` | DHCP reservation of ESP-1 on your home WiFi |
 | `esp-2.yaml` | `ssid` / `password` | Your home WiFi |
-| `secrets.yaml` | `Fallback_Hotspot` | Password for the fallback hotspot of ESP-2 |
+| `secrets.yaml` | `Fallback_Hotspot` | Password for the fallback hotspot of ESP-2, at least 8 characters |
 
 ESP-1 deliberately has no `api:`. It can never reach Home Assistant, and with `api:` but no client, ESPHome reboots it every 15 minutes.
 

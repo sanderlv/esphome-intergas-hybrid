@@ -20,8 +20,8 @@
 substitutions:
   xtend_ssid: "Xtend-XXXXXXXXXX"        # SSID of your Xtend
   xtend_password: "YOUR XTEND PASSWORD"  # WiFi password of your Xtend
-  home_ssid: YOURSSID                    # home WiFi, only used in maintenance mode
-  home_password: YOUR PASSWORD
+  home_ssid: "YOURSSID"                  # home WiFi, only used in maintenance mode
+  home_password: "YOUR PASSWORD"
   xtend_service_code: "15"               # service menu code (15 is the default)
   # Stats fields every firmware has. The boiler control fields b28c and b2bc
   # only exist before V1.10 and are added automatically, see read_version.
