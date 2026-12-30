@@ -165,7 +165,7 @@ Is **Poller Link** connected but **API Reachable** not? Then ESP-1 cannot reach 
 |---|---|---|
 | `esp-1.yaml` | `xtend_ssid` / `xtend_password` | WiFi name and password of your Xtend |
 | `esp-1.yaml` | `home_ssid` / `home_password` | Your home WiFi, only used for OTA updates |
-| `esp-1.yaml` | `xtend_service_code` | Service menu code, only needed to write parameters. Default `15`, but it can differ: a user reports `20`. Use the code that opens the service menu on your Xtend |
+| `esp-1.yaml` | `xtend_service_code` | Service menu code, only needed to write parameters. Keep `15`, the installer code from the Intergas manuals. Code `20` opens the expert level, where the Xtend itself warns about permanent damage. You do not need it for this project |
 | `esp-1.yaml` | `use_address` | DHCP reservation of ESP-1 on your home WiFi |
 | `esp-2.yaml` | `ssid` / `password` | Your home WiFi |
 | `secrets.yaml` | `Fallback_Hotspot` | Password for the fallback hotspot of ESP-2, at least 8 characters |
@@ -279,7 +279,7 @@ Under **Configuration** on the ESP-2 device page:
 | Xtend P167 Silent Mode Compressor Percentage | Compressor limit in silent mode (used when P172 = 2) |
 | Xtend P171 Silent Mode Off Below Outside Temperature | Silent mode is blocked below this outside temperature |
 | Xtend P172 Silent Mode | Off, fixed 5 dB lower, limited to P167, or 5 dB lower below P171 |
-| Xtend P192 Heating Curve Slope | Slope of the heating curve |
+| Xtend P192 Heating Curve Slope | Slope of the heating curve. Setting this to 0 switches the Xtend to its own compensation curve |
 | Xtend P194 Max System Supply Temperature | Maximum supply temperature of Xtend and boiler together |
 | Xtend P210 Heating Curve Shift | Moves the heating curve up or down |
 
